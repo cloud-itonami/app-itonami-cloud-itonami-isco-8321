@@ -1,0 +1,103 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-8321
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.motorcyclecourierdispatch.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-8321")
+  (:iri-base "https://itonami.cloud/ns/motorcycle-courier-dispatch#")
+
+  (class :motorcycle-courier-dispatch/RiderRoster
+    (:extends [:kotoba/Resource])
+    (:implements [:motorcycle-courier-dispatch/DomainGovernedArtifact])
+    (:primary-key :motorcycle-courier-dispatch/entityId)
+    (:required [:motorcycle-courier-dispatch/entityId :motorcycle-courier-dispatch/riderName :motorcycle-courier-dispatch/shiftStart :motorcycle-courier-dispatch/shiftEnd :motorcycle-courier-dispatch/vehiclePlate :motorcycle-courier-dispatch/isActive])
+    (:invariant "No DispatchDecision may reach :commit state without a passing :govern verdict from the MotorcycleDispatchGovernor.")
+    (:meaning "governor"))
+
+  (class :motorcycle-courier-dispatch/DeliveryRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:motorcycle-courier-dispatch/DomainGovernedArtifact])
+    (:primary-key :motorcycle-courier-dispatch/entityId)
+    (:required [:motorcycle-courier-dispatch/entityId :motorcycle-courier-dispatch/pickupAddress :motorcycle-courier-dispatch/dropoffAddress :motorcycle-courier-dispatch/packageWeightKg :motorcycle-courier-dispatch/deliveredAt :motorcycle-courier-dispatch/isOnTime])
+    (:invariant "A RiderRoster entry is invalid if the assigned vehicle has an unresolved MaintenanceOrder with estimatedCostYen exceeding 50000.")
+    (:meaning "validator"))
+
+  (class :motorcycle-courier-dispatch/MaintenanceOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:motorcycle-courier-dispatch/DomainGovernedArtifact])
+    (:primary-key :motorcycle-courier-dispatch/entityId)
+    (:required [:motorcycle-courier-dispatch/entityId :motorcycle-courier-dispatch/vehiclePlate :motorcycle-courier-dispatch/issueDescription :motorcycle-courier-dispatch/estimatedCostYen :motorcycle-courier-dispatch/openedAt :motorcycle-courier-dispatch/isResolved])
+    (:invariant "AuditLedgerEntry records are append-only; no existing entry may be modified or deleted after recording.")
+    (:meaning "ledger"))
+
+  (class :motorcycle-courier-dispatch/DispatchDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:motorcycle-courier-dispatch/DomainGovernedArtifact])
+    (:primary-key :motorcycle-courier-dispatch/entityId)
+    (:required [:motorcycle-courier-dispatch/entityId :motorcycle-courier-dispatch/decisionState :motorcycle-courier-dispatch/governorVerdict :motorcycle-courier-dispatch/decidedAt :motorcycle-courier-dispatch/requiresApproval :motorcycle-courier-dispatch/confidenceScore])
+    (:invariant "A DeliveryRecord with isOnTime=false must have a corresponding DispatchDecision with decisionState='hold' for review.")
+    (:meaning "quality-gate"))
+
+  (class :motorcycle-courier-dispatch/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:motorcycle-courier-dispatch/DomainGovernedArtifact])
+    (:primary-key :motorcycle-courier-dispatch/entityId)
+    (:required [:motorcycle-courier-dispatch/entityId :motorcycle-courier-dispatch/actorId :motorcycle-courier-dispatch/transitionLabel :motorcycle-courier-dispatch/recordedAt :motorcycle-courier-dispatch/payloadHash])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit trail entry recording state transitions in the dispatch pipeline."))
+
+  (relation :motorcycle-courier-dispatch/riderAssignedToDelivery
+    (:from :motorcycle-courier-dispatch/RiderRoster)
+    (:to :motorcycle-courier-dispatch/DeliveryRecord)
+    (:foreign-key :motorcycle-courier-dispatch/entityId))
+
+  (relation :motorcycle-courier-dispatch/vehicleRequiresMaintenance
+    (:from :motorcycle-courier-dispatch/RiderRoster)
+    (:to :motorcycle-courier-dispatch/MaintenanceOrder)
+    (:foreign-key :motorcycle-courier-dispatch/entityId))
+
+  (relation :motorcycle-courier-dispatch/dispatchDecisionGovernsDelivery
+    (:from :motorcycle-courier-dispatch/DispatchDecision)
+    (:to :motorcycle-courier-dispatch/DeliveryRecord)
+    (:foreign-key :motorcycle-courier-dispatch/entityId))
+
+  (relation :motorcycle-courier-dispatch/auditEntryTracksDecision
+    (:from :motorcycle-courier-dispatch/AuditLedgerEntry)
+    (:to :motorcycle-courier-dispatch/DispatchDecision)
+    (:foreign-key :motorcycle-courier-dispatch/entityId))
+
+  (action :motorcycle-courier-dispatch/assign-rider-to-shift
+    (:target :motorcycle-courier-dispatch/RiderRoster)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Assigns a rider and motorcycle to a delivery shift on the roster."))
+
+  (action :motorcycle-courier-dispatch/log-delivery-completion
+    (:target :motorcycle-courier-dispatch/DeliveryRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Records the completion of a delivery with timestamp and on-time status."))
+
+  (action :motorcycle-courier-dispatch/open-maintenance-order
+    (:target :motorcycle-courier-dispatch/MaintenanceOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Opens a new maintenance order for a motorcycle vehicle."))
+
+  (action :motorcycle-courier-dispatch/submit-dispatch-decision
+    (:target :motorcycle-courier-dispatch/DispatchDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submits a governor-gated dispatch decision through the actor pipeline."))
+
+  (action :motorcycle-courier-dispatch/append-audit-entry
+    (:target :motorcycle-courier-dispatch/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit ledger entry recording a state transition."))
+
+)
